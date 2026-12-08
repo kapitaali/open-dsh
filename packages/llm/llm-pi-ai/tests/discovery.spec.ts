@@ -82,18 +82,46 @@ describe('catalog-route model discovery', () => {
     expect(models.find(model => model.id === 'gpt-6-astra')).toMatchObject({ inputModalities: installed?.input })
   })
 
-  it('answers from the installed registry, with capacities and no network call', async () => {
-    const server = await listingServer({ body: JSON.stringify({ data: [{ id: 'from-the-endpoint' }] }) })
+  it('probes the endpoint for a catalog route and merges installed metadata', async () => {
+    const installed = getBuiltinModels('deepseek')[0]
+    if (installed === undefined) throw new Error('expected a deepseek catalog model')
+    const server = await listingServer({
+      body: JSON.stringify({
+        data: [
+          { id: installed.id, context_window: 64000 },
+          { id: 'new-model-not-in-catalog', display_name: 'New Model', context_length: 128000, max_output_tokens: 8192 },
+        ],
+      }),
+    })
     const ctx = await harness()
 
     const models = await ctx.llm.discoverModels('llm-pi-ai', { provider: 'deepseek', baseURL: server.url })
 
-    // pi-ai's own registry is the authority for its own providers, and it
-    // carries what a listing endpoint would not disclose.
+    expect(server.paths).toEqual(['/models'])
+    expect(models).toContainEqual({
+      id: installed.id,
+      name: installed.name,
+      contextWindow: 64000,
+      maxTokens: installed.maxTokens,
+      inputModalities: [...installed.input],
+    })
+    expect(models).toContainEqual({
+      id: 'new-model-not-in-catalog',
+      name: 'New Model',
+      contextWindow: 128000,
+      maxTokens: 8192,
+    })
+  })
+
+  it('falls back to the installed catalog when a catalog route endpoint fails', async () => {
+    const server = await listingServer({ status: 503, body: '{}' })
+    const ctx = await harness()
+
+    const models = await ctx.llm.discoverModels('llm-pi-ai', { provider: 'deepseek', baseURL: server.url })
+
+    expect(server.paths).toEqual(['/models'])
     expect(models.map(model => model.id).sort())
       .toEqual(getBuiltinModels('deepseek').map(model => model.id).sort())
-    expect(models.every(model => (model.contextWindow ?? 0) > 0 && (model.maxTokens ?? 0) > 0)).toBe(true)
-    expect(server.paths).toEqual([])
   })
 
   it('needs no endpoint for a route the catalog describes', async () => {

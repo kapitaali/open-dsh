@@ -2,11 +2,15 @@
  * Answering "which models can this provider serve?" for the configuration
  * surface's "fetch available models" action.
  *
- * A route the installed pi-ai catalog ships is answered **from that catalog**,
- * with no network call at all: pi-ai's registry is the authoritative list for
- * its own providers, and it carries the capacities a listing endpoint would
- * not disclose. Only a route the catalog does not describe — a gateway, a
- * self-hosted server — is interrogated over the wire.
+ * A route the installed pi-ai catalog ships is answered **from that catalog**
+ * when the request gives no endpoint to probe: pi-ai's registry is the
+ * authoritative list for its own providers, and it carries the capacities a
+ * listing endpoint would not disclose. When an endpoint is supplied, it is
+ * interrogated over the wire and the catalog is used to enrich known model ids
+ * with the capacities the endpoint omits; the endpoint's live list wins so
+ * newly-added models appear even before the installed pi-ai catalog catches up.
+ * A route the catalog does not describe — a gateway, a self-hosted server — is
+ * always interrogated over the wire.
  *
  * Neither path is a catalog refresh. Nothing here is stored: the request
  * carries a draft the user is still editing, and the reply is candidate
@@ -23,6 +27,7 @@
  * @module dsh-llm-pi-ai/discovery
  */
 
+import type { Api, Model } from '@earendil-works/pi-ai'
 import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
@@ -302,6 +307,40 @@ function usableProbeKey(raw: string): string {
   )
 }
 
+/** The installed catalog view of one model, in the shape a discovery reply carries. */
+function catalogModelList(catalog: ReadonlyMap<string, Model<Api>>): LlmDiscoveredModel[] {
+  return [...catalog.values()].map(model => ({
+    id: model.id,
+    name: model.name,
+    contextWindow: model.contextWindow,
+    maxTokens: model.maxTokens,
+    inputModalities: [...model.input],
+  }))
+}
+
+/**
+ * Merge live endpoint models with installed catalog metadata. The endpoint's
+ * list is authoritative for which models exist; the catalog fills the
+ * capacities and input modalities a listing endpoint rarely discloses.
+ */
+function mergeCatalogMetadata(
+  models: readonly LlmDiscoveredModel[],
+  catalog: ReadonlyMap<string, Model<Api>>,
+): LlmDiscoveredModel[] {
+  return models.map((model) => {
+    const installed = catalog.get(model.id)
+    if (installed === undefined) return model
+    const name = model.name !== undefined && model.name !== model.id ? model.name : installed.name
+    return {
+      id: model.id,
+      name,
+      contextWindow: model.contextWindow ?? installed.contextWindow,
+      maxTokens: model.maxTokens ?? installed.maxTokens,
+      inputModalities: model.inputModalities ?? [...installed.input],
+    }
+  })
+}
+
 /** Host-owned profile inputs that a configuration draft deliberately omits. */
 export interface StoredModelDiscoveryProfile {
   /** Deployment headers configured on the named route. */
@@ -324,19 +363,14 @@ export async function discoverModels(
   request: LlmModelDiscoveryOperation,
   storedProfile?: () => StoredModelDiscoveryProfile | undefined,
 ): Promise<readonly LlmDiscoveredModel[]> {
-  // A catalog route already has its answer, and a better one: the installed
-  // entries carry context windows and output caps no listing endpoint reports.
-  if (request.provider !== undefined) {
-    const installed = catalogModels(request.provider)
-    if (installed.size > 0) {
-      return [...installed.values()].map(model => ({
-        id: model.id,
-        name: model.name,
-        contextWindow: model.contextWindow,
-        maxTokens: model.maxTokens,
-        inputModalities: [...model.input],
-      }))
-    }
+  const catalog = request.provider !== undefined ? catalogModels(request.provider) : new Map<string, Model<Api>>()
+  const hasCatalog = catalog.size > 0
+
+  // A catalog provider with no endpoint to probe is answered from the installed
+  // registry: no network call, and the registry carries capacities a listing
+  // endpoint would not disclose.
+  if (hasCatalog && (request.baseURL === undefined || request.baseURL.length === 0)) {
+    return catalogModelList(catalog)
   }
   if (request.baseURL === undefined || request.baseURL.length === 0) {
     throw new LlmError(
@@ -345,6 +379,7 @@ export async function discoverModels(
       'DISCOVERY_FAILED',
     )
   }
+
   // A draft that has not chosen a protocol yet is asked as OpenAI Chat
   // Completions: it is the shape a gateway is overwhelmingly likely to speak,
   // and the alternative — refusing until the field is filled — would withhold
@@ -353,6 +388,7 @@ export async function discoverModels(
   // which reads as a credential problem), and hand-entry remains the way out.
   const api = request.api ?? 'openai-completions'
   if (!LISTABLE_PROTOCOLS.has(api)) {
+    if (hasCatalog) return catalogModelList(catalog)
     throw new LlmError(
       `pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`,
       'DISCOVERY_UNSUPPORTED',
@@ -389,9 +425,11 @@ export async function discoverModels(
     if (request.signal?.aborted) {
       throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
     }
+    if (hasCatalog) return catalogModelList(catalog)
     throw new LlmError(`could not reach ${url}`, 'DISCOVERY_FAILED', { cause: error })
   }
   if (!response.ok) {
+    if (hasCatalog) return catalogModelList(catalog)
     throw new LlmError(
       `${url} answered ${response.status}${response.status === 401 || response.status === 403 ? '; check the API key' : ''}`,
       'DISCOVERY_FAILED',
@@ -407,13 +445,16 @@ export async function discoverModels(
     if (request.signal?.aborted) {
       throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
     }
+    if (hasCatalog) return catalogModelList(catalog)
     throw error
   }
   let body: unknown
   try {
     body = JSON.parse(text)
   } catch (error: unknown) {
+    if (hasCatalog) return catalogModelList(catalog)
     throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
   }
-  return api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body)
+  const discovered = api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body)
+  return hasCatalog ? mergeCatalogMetadata(discovered, catalog) : discovered
 }

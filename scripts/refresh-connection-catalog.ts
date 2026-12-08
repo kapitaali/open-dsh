@@ -591,8 +591,16 @@ export async function discoverForConnection(
   source: Source,
   apiKey: string | undefined,
 ): Promise<readonly string[]> {
+  if (source === 'catalog' && connection.route === 'pi-ai') {
+    try {
+      const models = await discoverModels({ provider: connection.name })
+      return models.map(model => model.id)
+    } catch {
+      // Fall through to endpoint probing when the connection name is not a
+      // catalog route the installed pi-ai registry describes.
+    }
+  }
   const models = await discoverModels({
-    ...source === 'catalog' && connection.route === 'pi-ai' ? { provider: connection.name } : {},
     baseURL: connection.baseURL,
     ...connection.api === undefined ? {} : { api: connection.api },
     ...apiKey === undefined ? {} : { apiKey },

@@ -19,6 +19,11 @@ that provides the `plugins.item` slot and the `configEditor`, `agentPresets`,
 and `systemPrompt` services; the bundle was developed against
 `0.2.3-alpha.3`.
 
+The Host entry (`index.js`) is CommonJS so the bundle can also be linked
+directly from inside a DSH source checkout, such as
+`~/Apps/deepseek-harness/plugins/`, without the source `tsx` loader hitting
+Node's `require(esm)` cycle check.
+
 ## Use
 
 1. Open **Plugins** in the sidebar.
@@ -57,7 +62,7 @@ runtime context) are registered by plugins and are not edited here.
 
 ## Files
 
-- `index.js` — Host plugin: reads addressable preset rows, exposes
+- `index.js` — Host plugin (CommonJS): reads addressable preset rows, exposes
   `/api/system-prompt-editor/state` and `/save`, validates templates, and
   writes through `configEditor.editRow`.
 - `client.js` — Browser plugin registering the Plugins page item; React only,

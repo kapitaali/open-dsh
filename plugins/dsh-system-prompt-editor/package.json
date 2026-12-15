@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "description": "Edit each agent preset's persona from the Plugins page",
-  "type": "module",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

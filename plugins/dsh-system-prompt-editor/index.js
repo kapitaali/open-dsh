@@ -18,13 +18,13 @@ const VARIABLE_NAME = /^[a-z][a-z0-9_]*$/
 const VARIABLE_REFERENCE = /^\{\{([^{}]*)\}\}/
 
 /** Without a Web surface the plugin stays inactive instead of failing to load. */
-export const inject = ['configEditor', 'agentPresets', 'systemPrompt']
+const inject = ['configEditor', 'agentPresets', 'systemPrompt']
 
 /**
  * Mount the Host routes that read presets and save persona edits.
  * @param ctx - the plugin context.
  */
-export function apply(ctx) {
+function apply(ctx) {
   ctx.inject(['webServer'], (child) => {
     child.effect(() => child.webServer.register({
       kind: 'exact',
@@ -355,3 +355,5 @@ function isPlainObject(value) {
 function messageOf(error) {
   return error instanceof Error ? error.message : String(error)
 }
+
+module.exports = { inject, apply }

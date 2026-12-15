@@ -1,0 +1,12 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="spe-page-gradient" x1="10" y1="6" x2="26" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8B8FF5"/>
+      <stop offset="1" stop-color="#4B58C8"/>
+    </linearGradient>
+  </defs>
+  <path d="M11 6H20.5L27 12.5V28C27 29.1 26.1 30 25 30H11C9.9 30 9 29.1 9 28V8C9 6.9 9.9 6 11 6Z" fill="url(#spe-page-gradient)"/>
+  <path d="M20.5 6V11.5C20.5 12.6 21.4 13.5 22.5 13.5H27L20.5 6Z" fill="#C9CCFB"/>
+  <path d="M12.5 18.2L15.8 21.5L12.5 24.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M17.6 24.8H23.4" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

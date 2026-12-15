@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "System prompt editor",
+    "description": "Edit the persona each agent preset gives its agents, from the Plugins page.",
+    "detail": "docs/DETAIL.md"
+  }
+}

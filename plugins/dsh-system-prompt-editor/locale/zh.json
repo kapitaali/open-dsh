@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "系统提示词编辑器",
+    "description": "在插件页编辑每个智能体预设提供给其智能体的角色设定。",
+    "detail": "docs/DETAIL.md"
+  }
+}
